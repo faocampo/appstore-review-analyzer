@@ -1,5 +1,5 @@
 # Production overlay. Deployed by the Argo CD Application
-# "reviewsignal-production" (deploy/argocd/application.yaml) with manual sync.
+# "reviewsignal-production" (deploy/gitops/apps/reviewsignal-production.yaml) with manual sync.
 #
 # PLACEHOLDER values (account id 123456789012, *.loomit.example hosts, bucket
 # names) must be replaced with the real identifiers from the Loomit platform
@@ -72,3 +72,36 @@ worker:
     limits:
       cpu: "1"
       memory: 1Gi
+
+# Service API keys for Loomit core and other internal consumers (ADR 0007).
+# The runtime secret must hold API_KEY_PEPPER.
+apiKeys:
+  enabled: true
+  environment: prod
+  admin:
+    serviceAccount:
+      create: true
+      # PLACEHOLDER: IAM role that may write reviewsignal-clients/production/* secrets.
+      irsaRoleArn: arn:aws:iam::123456789012:role/reviewsignal-apikey-admin-production
+
+istio:
+  # Callers in other VPCs reach the API through the internal gateway
+  # (internal NLB + PrivateLink + Route 53 private zone).
+  internalGateway:
+    enabled: true
+    # PLACEHOLDER: gateway service account from the platform's gateway install.
+    principal: cluster.local/ns/istio-ingress/sa/istio-ingress-internal
+    # PLACEHOLDER: private DNS name.
+    hosts:
+      - reviewsignal.internal.x3m.example
+    tls:
+      credentialName: reviewsignal-internal-tls
+    certificate:
+      enabled: true
+      issuerRef:
+        # PLACEHOLDER: AWSPCAClusterIssuer backed by ACM Private CA.
+        name: x3m-internal-pca
+  # The security review recommends REGISTRY_ONLY egress for the mesh; these
+  # entries allow the store, classifier and Google APIs.
+  serviceEntries:
+    enabled: true

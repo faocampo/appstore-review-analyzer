@@ -1,6 +1,6 @@
 # ADR 0002: CI platform (GitHub Actions or GitLab CI)
 
-- **Status:** Proposed
+- **Status:** Superseded by [ADR 0008](0008-gitlab-ci-argocd.md) (2026-11-21): development stays on GitHub; a GitLab pull mirror runs CI/CD and Argo CD deploys
 - **Date:** 2026-11-06
 - **Deciders:** Loomit platform lead, ReviewSignal developer, engineering manager
 - **Related:** productization plan §3.6, §9 item 2; [security review §4](../operations/security-review.md#4-dependency-and-supply-chain-scanning)

@@ -16,12 +16,13 @@ import {
  */
 const json = (schema: z.ZodType) => z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
 
-const bearer = [{ bearerAuth: [] }];
+/** Either an OIDC bearer token or a service API key (ADR 0007). */
+const bearer = [{ bearerAuth: [] }, { apiKey: [] }];
 const publisherHeader = {
   name: "X-Loomit-Publisher-Id",
   in: "header",
   required: false,
-  description: "Required for service and x3m_admin tokens: the publisher the request acts for.",
+  description: "Required for service and x3m_admin tokens and API keys: the publisher the request acts for.",
   schema: { type: "string" },
 };
 const appId = { name: "appId", in: "path", required: true, schema: { type: "string", format: "uuid" } };
@@ -57,7 +58,15 @@ export const openApiDocument = {
   },
   servers: [{ url: "/" }],
   components: {
-    securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+      apiKey: {
+        type: "apiKey",
+        in: "header",
+        name: "X-API-Key",
+        description: "Service API key (rsk_<env>_<keyId>_<secret>) for internal consumers. `Authorization: ApiKey <key>` is also accepted.",
+      },
+    },
     schemas: {
       Error: { type: "object", required: ["error"], properties: { error: { type: "string" }, details: { type: "array", items: { type: "string" } } } },
       CreateAppRequest: json(createAppSchema),

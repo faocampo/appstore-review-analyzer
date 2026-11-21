@@ -79,6 +79,26 @@ config:
   CLASSIFIER_TIMEOUT_MS: ""
   TYPESAFE_MODEL: ""
 
+# ---------------------------------------------------------------------------
+# Service API keys for internal consumers (ADR 0007). When enabled, the
+# runtime secret must hold API_KEY_PEPPER (32+ random characters) and the
+# ExternalSecret syncs it. Keys are managed with the apikey CLI
+# (docs/operations/internal-api.md).
+# ---------------------------------------------------------------------------
+apiKeys:
+  enabled: false
+  # Part of every key (rsk_<environment>_...); a key only works in its environment.
+  environment: ""
+  # Default requests per key per minute, per API pod (a key can set its own).
+  rateLimitPerMinute: ""
+  # Service account for the apikey CLI job. Its IAM role may write consumer
+  # secrets (e.g. reviewsignal-clients/<env>/*) but not the runtime secret.
+  admin:
+    serviceAccount:
+      create: false
+      # PLACEHOLDER: arn:aws:iam::<account-id>:role/<role-name>
+      irsaRoleArn: ""
+
 # Additional non-secret variables (merged into the ConfigMap).
 extraConfig: {}
 
@@ -307,6 +327,37 @@ istio:
     hosts: []
     gateways: []
     pathPrefix: /v1/
+  # Entry for internal consumers in other VPCs and accounts (Databricks,
+  # tools): an Istio ingress gateway behind an internal NLB, exposed through
+  # PrivateLink, resolved by a Route 53 private zone. Only /v1/ is routed;
+  # /metrics and health checks are never exposed. The gateway deployment and
+  # its NLB are platform-owned (deploy/platform/istio-internal-gateway-values.yaml).
+  internalGateway:
+    enabled: false
+    # Labels of the internal ingress gateway pods.
+    selector:
+      istio: ingressgateway-internal
+    # SPIFFE principal of the gateway, allowed by the API AuthorizationPolicy.
+    # PLACEHOLDER: cluster.local/ns/<gateway-namespace>/sa/<gateway-service-account>
+    principal: ""
+    # PLACEHOLDER: private DNS name(s), e.g. reviewsignal.internal.x3m.example
+    hosts: []
+    pathPrefix: /v1/
+    tls:
+      # TLS secret in the gateway's namespace.
+      credentialName: ""
+      minProtocolVersion: TLSV1_2
+    # cert-manager Certificate for the gateway, issued by ACM Private CA
+    # (aws-privateca-issuer). Created in the gateway's namespace.
+    certificate:
+      enabled: false
+      namespace: istio-ingress
+      issuerRef:
+        group: awspca.cert-manager.io
+        kind: AWSPCAClusterIssuer
+        name: ""
+      duration: 2160h
+      renewBefore: 360h
   # ServiceEntries for outbound hosts, needed when the mesh uses
   # outboundTrafficPolicy REGISTRY_ONLY. AWS endpoints (RDS, S3, Secrets
   # Manager) are usually reachable through VPC endpoints; add them here if not.

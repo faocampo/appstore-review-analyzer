@@ -50,6 +50,11 @@ jobs:
           npm run tokens
           git diff --exit-code -- src/app/loomit-tokens.css
 
+      - name: Check the OpenAPI document is up to date
+        run: |
+          npm run openapi:export
+          git diff --exit-code -- docs/api/openapi.json
+
       - name: Lint
         run: npm run lint
 
@@ -73,6 +78,9 @@ jobs:
           SECRET_STORE: database
           SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           CLASSIFIER_PROVIDER: mock
+          API_KEYS_ENABLED: "true"
+          API_KEY_PEPPER: ci-only-pepper-ci-only-pepper-ci-only
+          API_KEY_ENVIRONMENT: ci
         run: |
           node dist/server/migrate.js
           node dist/server/api.js & API_PID=$!
@@ -83,6 +91,10 @@ jobs:
           done
           curl -sf localhost:8080/readyz
           curl -sf localhost:9464/metrics | grep -q reviewsignal_
+          node dist/server/api-keys.js create --name ci-smoke --routes "GET /v1/onboarding" --out "$RUNNER_TEMP/ci-key.json"
+          KEY=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).apiKey)' "$RUNNER_TEMP/ci-key.json")
+          curl -sf -H "X-API-Key: $KEY" localhost:8080/v1/onboarding > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-Key: $KEY" localhost:8080/v1/apps)" = "403"
           kill $API_PID $WORKER_PID
 
   deploy-artifacts:

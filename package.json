@@ -22,6 +22,7 @@
     "dev:migrate": "tsx src/server/bin/migrate.ts",
     "dev:token": "tsx scripts/dev-token.ts",
     "dev:apikey": "tsx src/server/bin/api-keys.ts",
+    "openapi:export": "tsx scripts/export-openapi.ts",
     "eval": "tsx scripts/eval.ts",
     "eval:agreement": "tsx scripts/eval-agreement.ts",
     "eval:smoke": "tsx scripts/eval.ts --dataset eval/datasets/sample.jsonl --provider mock",

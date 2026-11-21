@@ -1,0 +1,24 @@
+// Applied by the client-kotlin-publish job (.gitlab-ci.yml) to the generated
+// client: publishes it to this project's GitLab Maven registry with the job
+// token, so Loomit core can depend on com.x3m.loomit:reviewsignal-client.
+apply plugin: 'maven-publish'
+
+publishing {
+    publications {
+        client(MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url System.getenv('MAVEN_REPO_URL')
+            credentials(HttpHeaderCredentials) {
+                name = 'Job-Token'
+                value = System.getenv('CI_JOB_TOKEN')
+            }
+            authentication {
+                header(HttpHeaderAuthentication)
+            }
+        }
+    }
+}

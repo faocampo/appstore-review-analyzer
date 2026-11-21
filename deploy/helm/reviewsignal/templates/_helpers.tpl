@@ -114,6 +114,13 @@ Merged non-secret configuration with empty values removed.
 {{- $_ := set $config $key (toString $value) }}
 {{- end }}
 {{- end }}
+{{- if .Values.apiKeys.enabled }}
+{{- $_ := set $config "API_KEYS_ENABLED" "true" }}
+{{- $_ := set $config "API_KEY_ENVIRONMENT" (toString .Values.apiKeys.environment) }}
+{{- with .Values.apiKeys.rateLimitPerMinute }}
+{{- $_ := set $config "API_KEY_RATE_LIMIT_PER_MINUTE" (toString .) }}
+{{- end }}
+{{- end }}
 {{- range $key, $value := .Values.extraConfig }}
 {{- if ne (toString $value) "" }}
 {{- $_ := set $config $key (toString $value) }}
@@ -151,6 +158,17 @@ Fail early on configuration the service would reject at runtime.
 {{- end }}
 {{- if and (eq (toString $c.CLASSIFIER_PROVIDER) "openrouter") (empty $c.OPENROUTER_MODEL) }}
 {{- fail "config.OPENROUTER_MODEL must pin a model when CLASSIFIER_PROVIDER=openrouter" }}
+{{- end }}
+{{- if .Values.apiKeys.enabled }}
+{{- if not (regexMatch "^[a-z0-9]{1,12}$" (toString .Values.apiKeys.environment)) }}
+{{- fail "apiKeys.environment must be 1-12 lowercase letters or digits (e.g. staging, prod)" }}
+{{- end }}
+{{- end }}
+{{- $ig := .Values.istio.internalGateway }}
+{{- if and .Values.istio.enabled $ig.enabled }}
+{{- if or (empty $ig.hosts) (empty $ig.principal) (empty $ig.tls.credentialName) }}
+{{- fail "istio.internalGateway.hosts, principal and tls.credentialName are required when the internal gateway is enabled" }}
+{{- end }}
 {{- end }}
 {{- if and .Values.externalSecrets.enabled (empty .Values.externalSecrets.remoteKey) }}
 {{- fail "externalSecrets.remoteKey is required when externalSecrets.enabled=true" }}
