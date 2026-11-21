@@ -5,6 +5,7 @@ export default defineConfig({
     api: "src/server/bin/api.ts",
     worker: "src/server/bin/worker.ts",
     migrate: "src/server/bin/migrate.ts",
+    "api-keys": "src/server/bin/api-keys.ts",
   },
   outDir: "dist/server",
   format: ["esm"],

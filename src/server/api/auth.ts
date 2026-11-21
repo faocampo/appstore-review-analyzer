@@ -11,6 +11,14 @@ export interface Principal {
   /** Loomit publisher id from the token (publisher tokens). */
   publisherId: string | null;
   publisherName: string | null;
+  /** Set when the caller authenticated with a service API key (ADR 0007). */
+  apiClient?: {
+    name: string;
+    keyId: string;
+    allowedPublishers: string[] | null;
+    allowedRoutes: string[] | null;
+    rateLimitPerMinute: number | null;
+  };
 }
 
 export type TokenVerifier = (token: string) => Promise<JWTPayload>;

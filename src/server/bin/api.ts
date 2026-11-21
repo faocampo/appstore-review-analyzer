@@ -1,3 +1,4 @@
+import { ApiKeyService } from "@/server/api/api-keys";
 import { buildApi } from "@/server/api/app";
 import { createVerifier } from "@/server/api/auth";
 import { loadConfig } from "@/server/config";
@@ -23,6 +24,10 @@ async function main(): Promise<void> {
     corsOrigins: config.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
     minN: config.MIN_N,
     rateLimitPerMinute: config.TENANT_RATE_LIMIT_PER_MINUTE,
+    apiKeys: config.API_KEYS_ENABLED
+      ? new ApiKeyService({ pool, pepper: config.API_KEY_PEPPER ?? "", environment: config.API_KEY_ENVIRONMENT })
+      : undefined,
+    apiKeyRateLimitPerMinute: config.API_KEY_RATE_LIMIT_PER_MINUTE,
     trustProxy: config.TRUST_PROXY,
     logger: true,
   });

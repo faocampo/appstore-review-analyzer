@@ -39,4 +39,12 @@ describe("loadConfig", () => {
     expect(() => loadConfig(env({ ...base, SECRETS_ENCRYPTION_KEY: "c2hvcnQ=" }))).toThrow("SECRETS_ENCRYPTION_KEY must be 32 bytes");
     expect(() => loadConfig(env({}))).toThrow("DATABASE_URL");
   });
+
+  it("requires a strong pepper when API keys are enabled", () => {
+    expect(loadConfig(env(base))).toMatchObject({ API_KEYS_ENABLED: false, API_KEY_ENVIRONMENT: "dev", API_KEY_RATE_LIMIT_PER_MINUTE: 1200 });
+    expect(() => loadConfig(env({ ...base, API_KEYS_ENABLED: "true" }))).toThrow("API_KEY_PEPPER must be at least 32 characters");
+    expect(() => loadConfig(env({ ...base, API_KEY_ENVIRONMENT: "Prod" }))).toThrow("API_KEY_ENVIRONMENT");
+    const enabled = loadConfig(env({ ...base, API_KEYS_ENABLED: "true", API_KEY_PEPPER: "p".repeat(32), API_KEY_ENVIRONMENT: "prod" }));
+    expect(enabled).toMatchObject({ API_KEYS_ENABLED: true, API_KEY_ENVIRONMENT: "prod" });
+  });
 });

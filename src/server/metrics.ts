@@ -96,6 +96,12 @@ export const metrics = {
     labelNames: ["status"] as const,
     registers: [registry],
   }),
+  apiKeyRequests: new Counter({
+    name: "reviewsignal_api_key_requests_total",
+    help: "Requests authenticated with service API keys, by client and outcome.",
+    labelNames: ["client", "outcome"] as const,
+    registers: [registry],
+  }),
   alertDeliveries: new Counter({
     name: "reviewsignal_alert_deliveries_total",
     help: "Alert webhook deliveries by outcome.",

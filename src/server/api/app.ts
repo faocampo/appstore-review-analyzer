@@ -20,6 +20,7 @@ import {
   type TenantHealthDto,
   type UploadResponse,
 } from "@/server/api/contracts";
+import { ApiKeyError, presentedApiKey, principalForClient, routeAllowed, type ApiKeyService } from "@/server/api/api-keys";
 import { actingPublisher, authenticate, type Principal, type Role, type TokenVerifier } from "@/server/api/auth";
 import { openApiDocument } from "@/server/api/openapi";
 import { pendingMigrations } from "@/server/db/migrate";
@@ -54,6 +55,10 @@ export interface ApiDeps {
   minN: number;
   /** Max requests per tenant per minute (per pod). */
   rateLimitPerMinute?: number;
+  /** Service API keys (ADR 0007). Without it, API keys are rejected. */
+  apiKeys?: Pick<ApiKeyService, "verify">;
+  /** Default max requests per API key per minute (per pod), unless the key sets its own. */
+  apiKeyRateLimitPerMinute?: number;
   /** Trust X-Forwarded-* (true behind the Istio gateway). */
   trustProxy?: boolean;
   logger?: boolean;
@@ -75,10 +80,10 @@ function requireRole(principal: Principal, roles: Role[]): void {
   }
 }
 
-/** Fixed-window per-tenant rate limit, per pod. */
-function tenantLimiter(limit: number) {
+/** Fixed-window rate limit per key (tenant or API key), per pod. */
+function fixedWindowLimiter(defaultLimit: number) {
   const windows = new Map<string, { start: number; count: number }>();
-  return (key: string): boolean => {
+  return (key: string, limit = defaultLimit): boolean => {
     const now = Date.now();
     const current = windows.get(key);
     if (!current || now - current.start >= 60_000) {
@@ -100,7 +105,8 @@ export async function buildApi(deps: ApiDeps): Promise<FastifyInstance> {
     bodyLimit: 1_048_576,
     trustProxy: deps.trustProxy ?? true,
   });
-  const allow = tenantLimiter(deps.rateLimitPerMinute ?? 600);
+  const allow = fixedWindowLimiter(deps.rateLimitPerMinute ?? 600);
+  const allowKey = fixedWindowLimiter(deps.apiKeyRateLimitPerMinute ?? 1200);
 
   await app.register(cors, {
     origin: deps.corsOrigins.length ? deps.corsOrigins : false,
@@ -152,7 +158,29 @@ export async function buildApi(deps: ApiDeps): Promise<FastifyInstance> {
     const route = request.routeOptions.url;
     if (route && PUBLIC_ROUTES.has(route)) return;
     if (!route) return; // unmatched: the router answers 404
-    request.principal = await authenticate(request.headers.authorization, deps.verify, deps.claims);
+    const presented = presentedApiKey(request.headers.authorization, request.headers["x-api-key"]);
+    if (presented === null) {
+      request.principal = await authenticate(request.headers.authorization, deps.verify, deps.claims);
+      return;
+    }
+    if (!deps.apiKeys) throw new PublicError("API keys are not enabled on this service.", 401);
+    let client;
+    try {
+      client = await deps.apiKeys.verify(presented);
+    } catch (error) {
+      if (error instanceof ApiKeyError) metrics.apiKeyRequests.inc({ client: "unknown", outcome: error.outcome });
+      throw error;
+    }
+    if (!routeAllowed(client.allowedRoutes, request.method, route)) {
+      metrics.apiKeyRequests.inc({ client: client.name, outcome: "route_denied" });
+      throw new PublicError("This API key may not call this endpoint.", 403);
+    }
+    if (!allowKey(`key:${client.keyId}`, client.rateLimitPerMinute ?? undefined)) {
+      metrics.apiKeyRequests.inc({ client: client.name, outcome: "rate_limited" });
+      throw new PublicError("Too many requests for this API key. Try again shortly.", 429);
+    }
+    metrics.apiKeyRequests.inc({ client: client.name, outcome: "ok" });
+    request.principal = principalForClient(client);
   });
 
   /** Runs `work` scoped to the acting tenant (RLS enforced). */
@@ -160,6 +188,10 @@ export async function buildApi(deps: ApiDeps): Promise<FastifyInstance> {
     const principal = request.principal;
     if (!principal) throw new PublicError("A bearer token is required.", 401);
     const publisherId = actingPublisher(principal, request.headers["x-loomit-publisher-id"] as string | undefined);
+    const allowedPublishers = principal.apiClient?.allowedPublishers;
+    if (allowedPublishers && !allowedPublishers.includes(publisherId)) {
+      throw new PublicError("This API key may not act for this publisher.", 403);
+    }
     if (!allow(publisherId)) throw new PublicError("Too many requests for this publisher. Try again shortly.", 429);
     const tenant = await withScope(deps.pool, SYSTEM, (client) =>
       ensureTenant(client, publisherId, principal.publisherName ?? undefined),

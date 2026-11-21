@@ -34,6 +34,10 @@ const schema = z
     TENANT_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(600),
     ALERT_COOLDOWN_HOURS: z.coerce.number().int().min(1).max(720).default(24),
     TRUST_PROXY: boolish.default(true),
+    API_KEYS_ENABLED: boolish.default(false),
+    API_KEY_PEPPER: z.string().optional(),
+    API_KEY_ENVIRONMENT: z.string().regex(/^[a-z0-9]{1,12}$/, "1-12 lowercase letters or digits").default("dev"),
+    API_KEY_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(1200),
   })
   .superRefine((value, context) => {
     const production = value.NODE_ENV === "production";
@@ -57,6 +61,9 @@ const schema = z
     }
     if (production && value.LOOMIT_NOTIFY_URL && !value.LOOMIT_NOTIFY_URL.startsWith("https://")) {
       context.addIssue({ code: "custom", message: "LOOMIT_NOTIFY_URL must use https in production", path: ["LOOMIT_NOTIFY_URL"] });
+    }
+    if (value.API_KEYS_ENABLED && (!value.API_KEY_PEPPER || value.API_KEY_PEPPER.length < 32)) {
+      context.addIssue({ code: "custom", message: "API_KEY_PEPPER must be at least 32 characters when API_KEYS_ENABLED=true", path: ["API_KEY_PEPPER"] });
     }
     if (value.SECRET_STORE === "aws" && !value.AWS_REGION) {
       context.addIssue({ code: "custom", message: "AWS_REGION is required when SECRET_STORE=aws", path: ["AWS_REGION"] });
