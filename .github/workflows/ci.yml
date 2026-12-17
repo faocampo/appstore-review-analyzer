@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lint, typecheck, test, build
+    name: Lint, typecheck, tests, coverage, build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
