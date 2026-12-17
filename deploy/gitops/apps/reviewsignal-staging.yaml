@@ -1,0 +1,62 @@
+# Argo CD Application for ReviewSignal staging (ADR 0008). Lives in the GitOps
+# repository (apps/), which an app-of-apps Application in Argo CD watches.
+#
+# Two sources:
+#   1. the Helm chart, pushed as OCI to ECR by the chart-push job. CI writes
+#      targetRevision (the chart version) through deploy/scripts/gitops-promote.sh.
+#   2. this GitOps repository (ref: values): environments/staging/values.yaml holds
+#      the account-specific values; environments/staging/release.yaml holds the
+#      image digest written by CI.
+#
+# PLACEHOLDER values: ECR registry, GitOps repository URL, AppProject and
+# cluster names must match the Loomit Argo CD installation. Argo CD needs a
+# Helm OCI repository credential for the ECR registry (enableOCI: true) that
+# the platform team keeps refreshed (ECR tokens last 12 hours).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reviewsignal-staging
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: reviewsignal
+    app.kubernetes.io/part-of: loomit
+    environment: staging
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: loomit
+  sources:
+    - repoURL: 123456789012.dkr.ecr.us-east-1.amazonaws.com/charts # PLACEHOLDER
+      chart: reviewsignal
+      targetRevision: 0.1.0 # written by CI
+      helm:
+        releaseName: reviewsignal
+        valueFiles:
+          - values-staging.yaml
+          - $values/environments/staging/values.yaml
+          - $values/environments/staging/release.yaml
+    - repoURL: https://gitlab.x3m.example/loomit-deploy/reviewsignal.git # PLACEHOLDER
+      targetRevision: main
+      ref: values
+  destination:
+    name: eks-staging # PLACEHOLDER: cluster as registered in Argo CD
+    namespace: reviewsignal
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - PruneLast=true
+    managedNamespaceMetadata:
+      labels:
+        # Use istio.io/rev=<revision> instead on revision-based Istio installs.
+        istio-injection: enabled
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m
+  revisionHistoryLimit: 20

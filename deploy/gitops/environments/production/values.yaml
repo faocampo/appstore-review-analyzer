@@ -1,0 +1,9 @@
+# Staging values owned by the platform team: the real identifiers that
+# replace the PLACEHOLDERs in the chart's values-production.yaml. Only values that
+# differ from values-production.yaml belong here.
+image:
+  repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/reviewsignal # PLACEHOLDER
+serviceAccount:
+  irsaRoleArn: arn:aws:iam::123456789012:role/reviewsignal-production # PLACEHOLDER
+config:
+  OPENROUTER_MODEL: "" # set at the M1 model decision

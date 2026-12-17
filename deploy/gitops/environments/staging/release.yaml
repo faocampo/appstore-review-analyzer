@@ -1,0 +1,5 @@
+# Written by CI (deploy/scripts/gitops-promote.sh). Do not edit by hand,
+# except to roll back: revert the promotion commit instead.
+image:
+  digest: ""
+  tag: ""

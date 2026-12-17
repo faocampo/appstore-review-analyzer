@@ -1,0 +1,47 @@
+# Values for Istio's "gateway" Helm chart (istio/gateway) to run the internal
+# ingress gateway that ReviewSignal's istio.internalGateway binds to.
+# Platform-owned: skip it if an internal gateway already exists, and point
+# istio.internalGateway.selector and .principal at that one instead.
+#
+#   helm install istio-ingress-internal istio/gateway -n istio-ingress -f istio-internal-gateway-values.yaml
+#
+# The AWS Load Balancer Controller turns the Service below into an internal
+# NLB (no public IPs). The PrivateLink endpoint service and the Route 53
+# private record point at it (deploy/terraform/reviewsignal/network.tf).
+labels:
+  istio: ingressgateway-internal
+
+service:
+  type: LoadBalancer
+  ports:
+    - name: https
+      port: 443
+      targetPort: 443
+      protocol: TCP
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: external
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+    # Restrict direct callers inside the VPC with an NLB security group
+    # (CIDRs of internal callers only): add
+    # service.beta.kubernetes.io/aws-load-balancer-security-groups: sg-...
+    service.beta.kubernetes.io/aws-load-balancer-manage-backend-security-group-rules: "true"
+    service.beta.kubernetes.io/aws-load-balancer-enforce-security-group-inbound-rules-on-private-link-traffic: "off"
+  externalTrafficPolicy: Local
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+podDisruptionBudget:
+  minAvailable: 1

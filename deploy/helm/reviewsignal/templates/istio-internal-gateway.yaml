@@ -1,0 +1,80 @@
+{{- if and .Values.istio.enabled .Values.istio.internalGateway.enabled }}
+{{- $ig := .Values.istio.internalGateway }}
+# Internal entry for consumers in other VPCs and accounts (ADR 0008 and
+# docs/operations/internal-api.md): internal NLB -> PrivateLink -> this
+# gateway server -> the API. TLS terminates at the gateway; the API still
+# requires an API key or a Loomit token on every request.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: {{ include "reviewsignal.fullname" . }}-internal
+  labels:
+    {{- include "reviewsignal.componentLabels" (list . "api") | nindent 4 }}
+spec:
+  selector:
+    {{- toYaml $ig.selector | nindent 4 }}
+  servers:
+    - port:
+        number: 443
+        name: https-reviewsignal
+        protocol: HTTPS
+      hosts:
+        {{- toYaml $ig.hosts | nindent 8 }}
+      tls:
+        mode: SIMPLE
+        credentialName: {{ $ig.tls.credentialName }}
+        minProtocolVersion: {{ $ig.tls.minProtocolVersion }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ include "reviewsignal.fullname" . }}-internal
+  labels:
+    {{- include "reviewsignal.componentLabels" (list . "api") | nindent 4 }}
+spec:
+  hosts:
+    {{- toYaml $ig.hosts | nindent 4 }}
+  gateways:
+    - {{ .Release.Namespace }}/{{ include "reviewsignal.fullname" . }}-internal
+  http:
+    # Only the API is routed; anything else (/metrics, /healthz) gets a 404
+    # from the gateway.
+    - match:
+        - uri:
+            prefix: {{ $ig.pathPrefix }}
+      route:
+        - destination:
+            host: {{ include "reviewsignal.fullname" . }}-api.{{ .Release.Namespace }}.svc.cluster.local
+            port:
+              number: {{ .Values.api.service.port }}
+      timeout: 30s
+{{- if $ig.certificate.enabled }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $ig.tls.credentialName }}
+  # The gateway reads credentialName from its own namespace.
+  namespace: {{ $ig.certificate.namespace }}
+  labels:
+    {{- include "reviewsignal.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  secretName: {{ $ig.tls.credentialName }}
+  dnsNames:
+    {{- toYaml $ig.hosts | nindent 4 }}
+  duration: {{ $ig.certificate.duration }}
+  renewBefore: {{ $ig.certificate.renewBefore }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - server auth
+  issuerRef:
+    group: {{ $ig.certificate.issuerRef.group }}
+    kind: {{ $ig.certificate.issuerRef.kind }}
+    name: {{ required "istio.internalGateway.certificate.issuerRef.name is required" $ig.certificate.issuerRef.name }}
+{{- end }}
+{{- end }}
